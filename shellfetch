@@ -2,14 +2,16 @@
 
 esc=$(printf '\033')
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
-	c="${esc}[96m"; a="${esc}[94m"; on="$esc"
-	b="${esc}[1m"; d="${esc}[2m"; r="${esc}[0m"
+	c="${esc}[96m"; hdr="${esc}[1m${esc}[94m"; r="${esc}[0m"; on="$esc"
 else
-	c=; a=; b=; d=; r=; on=
+	c=; hdr=; r=; on=
 fi
 
-tmp=${TMPDIR:-/tmp}
-logo="$tmp/.fetch_logo.$$"; info="$tmp/.fetch_info.$$"
+BANDS="91 91 91 93 93 93 92 92 92 96 96 96 94 94 94 95 95"
+
+tmp="${TMPDIR:-/tmp}"
+logo="$tmp/.shellfetch.logo.$$"
+info="$tmp/.shellfetch.info.$$"
 : > "$info"
 
 row() { printf '%s|%s\n' "$1" "$2" >> "$info"; }
@@ -28,8 +30,12 @@ else
 fi
 
 kr=$(uname -r 2>/dev/null); [ -n "$kr" ] && row Kernel "Darwin $kr"
+
 mc=$(uname -m 2>/dev/null)
-ncpu=$(python3 -c 'import os; print(os.cpu_count())' 2>/dev/null)
+ncpu=
+if command -v python3 >/dev/null 2>&1; then
+	ncpu=$(python3 -c 'import os; print(os.cpu_count())' 2>/dev/null)
+fi
 if [ -n "$mc" ] && [ -n "$ncpu" ]; then row CPU "$mc ($ncpu cores)"
 elif [ -n "$mc" ]; then row CPU "$mc"; fi
 
@@ -45,11 +51,15 @@ row Shell "$sh_name"
 sz=$(stty size 2>/dev/null)
 [ -n "$sz" ] && row Term "${sz#* }x${sz% *}"
 
-du=$(df -h / 2>/dev/null | awk 'NR==2{print $3" / "$2}')
-[ -n "$du" ] && row Disk "$du"
+if command -v df >/dev/null 2>&1; then
+	dk=$(df -h / 2>/dev/null | awk 'NR==2{print $3" / "$2}')
+	[ -n "$dk" ] && row Disk "$dk"
+fi
 
-ip=$(ifconfig en0 2>/dev/null | awk '/inet /{print $2; exit}')
-[ -n "$ip" ] && row IP "$ip"
+if command -v ifconfig >/dev/null 2>&1; then
+	ip=$(ifconfig en0 2>/dev/null | awk '/inet /{print $2; exit}')
+	[ -n "$ip" ] && row IP "$ip"
+fi
 
 if command -v pkg >/dev/null 2>&1; then
 	p=$(pkg list 2>/dev/null)
@@ -83,26 +93,57 @@ row Time "$(date '+%a %d %b, %H:%M' 2>/dev/null)"
 	printf '%s\n' "      .cooc,.    .,coo:."
 } > "$logo"
 
-awk -F'|' -v e="$on" -v c="$c" -v a="$a" -v b="$b" -v r="$r" '
-BEGIN {
-	# one color per logo line: 91 red, 93 yellow, 92 green, 96 cyan, 94 blue, 95 magenta
-	split("91 91 91 93 93 93 92 92 92 96 96 96 94 94 94 95 95", band, " ")
-	if (e != "") for (i in band) col[i] = e "[" band[i] "m"
+m=$(( $(wc -l < "$info") ))
+n=$(( $(wc -l < "$logo") ))
+
+cols="${COLUMNS:-}"
+sz2=$(stty size 2>/dev/null)
+if [ -n "$sz2" ]; then set -- $sz2; [ $# -ge 2 ] && cols=$2; fi
+case "$cols" in ''|*[!0-9]*) cols=80 ;; esac
+
+set_col() {
+	col=; band=; j=0
+	for b in $BANDS; do
+		j=$((j + 1))
+		if [ "$j" -eq "$1" ]; then band=$b; break; fi
+	done
+	[ -n "$on" ] && [ -n "$band" ] && col="$on[${band}m"
 }
-NR == FNR { lg[++n] = $0; next }
-{ lab[++m] = $1; val[m] = $2 }
-END {
-	s = int((n - m) / 2) + 1
-	if (s < 1) s = 1
-	for (i = 1; i <= n; i++) {
-		line = sprintf("%s%-31s%s", col[i], lg[i], r)
-		k = i - s + 1
-		if (k < 1 || k > m) { print line; continue }
-		if (lab[k] == "@")
-			printf "%s  %s%s%s%s\n", line, a, b, val[k], r
+
+if [ "$cols" -ge 64 ] && [ "$n" -gt 0 ]; then
+	start=$(( (n - m) / 2 + 1 ))
+	[ "$start" -lt 1 ] && start=1
+	i=0
+	while IFS= read -r art; do
+		i=$((i + 1)); set_col "$i"
+		k=$((i - start + 1))
+		if [ "$k" -ge 1 ] && [ "$k" -le "$m" ]; then
+			ln=$(sed -n "${k}p" "$info")
+			lab=${ln%%|*}; val=${ln#*|}
+			if [ "$lab" = "@" ]; then
+				printf '%s%-31s%s  %s%s%s\n' "$col" "$art" "$r" "$hdr" "$val" "$r"
+			else
+				printf '%s%-31s%s  %s%-8s%s %s\n' "$col" "$art" "$r" "$c" "$lab:" "$r" "$val"
+			fi
 		else
-			printf "%s  %s%-8s%s %s\n", line, c, lab[k] ":", r, val[k]
-	}
-}' "$logo" "$info"
+			printf '%s%s%s\n' "$col" "$art" "$r"
+		fi
+	done < "$logo"
+else
+	i=0
+	while IFS= read -r art; do
+		i=$((i + 1)); set_col "$i"
+		printf '%s%s%s\n' "$col" "$art" "$r"
+	done < "$logo"
+	printf '\n'
+	while IFS= read -r ln; do
+		lab=${ln%%|*}; val=${ln#*|}
+		if [ "$lab" = "@" ]; then
+			printf '  %s%s%s\n' "$hdr" "$val" "$r"
+		else
+			printf '  %s%-8s%s %s\n' "$c" "$lab:" "$r" "$val"
+		fi
+	done < "$info"
+fi
 
 rm -f "$logo" "$info"
