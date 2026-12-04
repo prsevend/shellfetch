@@ -1,2 +1,98 @@
 # shellfetch
-neofetch/fastfetch for a-shell (zero customization options lol)
+
+**A small Neofetch/Fastfetch-inspired system information tool for [a-Shell](https://apps.apple.com/app/a-shell/id1473805438).**
+
+Shellfetch is a lightweight shell script designed mainly for a-Shell on iOS. It displays basic system information alongside a colorful ASCII Apple logo.
+
+## Features
+
+Shellfetch displays the following information:
+
+- **User and Hostname:** Your current username and device hostname.
+- **Operating System:** Your iOS version and build number.
+- **Kernel:** Your Darwin kernel version.
+- **CPU:** Your device architecture and available CPU core count.
+- **Uptime:** How long your device has been running.
+- **Load Average:** System load averages, when available.
+- **Shell:** Your current shell.
+- **Terminal:** Your terminal dimensions.
+- **Disk:** Used and total disk space for the root filesystem.
+- **IP Address:** Your local IP address from `en0`, when available.
+- **Packages:** Number of installed a-Shell packages, when available.
+- **Time:** Current date and time.
+
+Information that isn't available on your device or through a-Shell may simply be left out.
+
+## Installation
+
+Shellfetch is designed to run in [a-Shell](https://apps.apple.com/app/a-shell/id1473805438).
+
+### 1. Install a-Shell
+
+Download a-Shell from the Apple App Store if you haven't already.
+
+### 2. Open a-Shell
+
+Launch the app and open a terminal session.
+
+### 3. Install Shellfetch
+
+Copy and paste the following command:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/prsevend/shellfetch/main/install.sh | sh
+```
+
+The installer will:
+
+1. Create a `Documents/bin` directory if needed.
+2. Download the Shellfetch script.
+3. Make the script executable.
+4. Check that the downloaded file looks like a valid shell script.
+5. Tell you where it was installed.
+
+### 4. Run Shellfetch
+
+Once installation is complete, run:
+
+```sh
+shellfetch
+```
+
+That's it.
+
+## Updating
+
+To update Shellfetch, run the installation command again:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/prsevend/shellfetch/main/install.sh | sh
+```
+
+This downloads the latest version and replaces your existing installation.
+
+## Uninstallation
+
+To remove Shellfetch, run:
+
+```sh
+rm ~/Documents/bin/shellfetch
+```
+
+This removes the Shellfetch executable. It does not remove a-Shell or any of your installed packages.
+
+## Requirements
+
+- An iPhone or iPad running iOS/iPadOS.
+- [a-Shell](https://apps.apple.com/app/a-shell/id1473805438).
+- `curl` for installation.
+- A working internet connection during installation.
+
+No Python packages, additional dependencies, or configuration files are required. Python 3 is used opportunistically to retrieve the CPU core count, but Shellfetch still works if it isn't available.
+
+## Notes
+
+- Shellfetch is primarily intended for a-Shell.
+- Some system information may not be available because of iOS restrictions.
+- Colors are automatically disabled when output is redirected or `NO_COLOR` is set.
+- There is zero customization options for shellfetch

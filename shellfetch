@@ -1,0 +1,108 @@
+#!/bin/sh
+
+esc=$(printf '\033')
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+	c="${esc}[96m"; a="${esc}[94m"; on="$esc"
+	b="${esc}[1m"; d="${esc}[2m"; r="${esc}[0m"
+else
+	c=; a=; b=; d=; r=; on=
+fi
+
+tmp=${TMPDIR:-/tmp}
+logo="$tmp/.fetch_logo.$$"; info="$tmp/.fetch_info.$$"
+: > "$info"
+
+row() { printf '%s|%s\n' "$1" "$2" >> "$info"; }
+
+me=${USER:-$(whoami 2>/dev/null)}
+hn=$(uname -n 2>/dev/null); hn=${hn%%.*}
+row @ "${me:-shell}@${hn:-ios}"
+
+plist=/System/Library/CoreServices/SystemVersion.plist
+ver=$(sed -n '/<key>ProductVersion<\/key>/{n;s/.*<string>\(.*\)<\/string>.*/\1/p;}' "$plist" 2>/dev/null)
+bld=$(sed -n '/<key>ProductBuildVersion<\/key>/{n;s/.*<string>\(.*\)<\/string>.*/\1/p;}' "$plist" 2>/dev/null)
+if [ -n "$ver" ]; then
+	if [ -n "$bld" ]; then row OS "iOS $ver ($bld)"; else row OS "iOS $ver"; fi
+else
+	row OS "$(uname -s 2>/dev/null)"
+fi
+
+kr=$(uname -r 2>/dev/null); [ -n "$kr" ] && row Kernel "Darwin $kr"
+mc=$(uname -m 2>/dev/null)
+ncpu=$(python3 -c 'import os; print(os.cpu_count())' 2>/dev/null)
+if [ -n "$mc" ] && [ -n "$ncpu" ]; then row CPU "$mc ($ncpu cores)"
+elif [ -n "$mc" ]; then row CPU "$mc"; fi
+
+up=$(uptime 2>/dev/null)
+ut=$(printf '%s' "$up" | sed -e 's/^.* up //' -e 's/,.*//' -e 's/^ *//' -e 's/ *$//')
+[ -n "$ut" ] && row Uptime "$ut"
+ld=$(printf '%s' "$up" | sed -n 's/.*load averages*: *//p' | awk '{print $1" "$2" "$3}')
+[ -n "$ld" ] && row Load "$ld"
+
+sh_name=${SHELL##*/}; [ -n "$sh_name" ] || sh_name=sh
+row Shell "$sh_name"
+
+sz=$(stty size 2>/dev/null)
+[ -n "$sz" ] && row Term "${sz#* }x${sz% *}"
+
+du=$(df -h / 2>/dev/null | awk 'NR==2{print $3" / "$2}')
+[ -n "$du" ] && row Disk "$du"
+
+ip=$(ifconfig en0 2>/dev/null | awk '/inet /{print $2; exit}')
+[ -n "$ip" ] && row IP "$ip"
+
+if command -v pkg >/dev/null 2>&1; then
+	p=$(pkg list 2>/dev/null)
+	case "$p" in
+		*"No packages"*) n=0 ;;
+		"") n= ;;
+		*) n=$(printf '%s\n' "$p" | wc -l | tr -d ' ') ;;
+	esac
+	[ -n "$n" ] && row Pkgs "$n"
+fi
+
+row Time "$(date '+%a %d %b, %H:%M' 2>/dev/null)"
+
+{
+	printf '%s\n' "                    'c."
+	printf '%s\n' "                 ,xNMM."
+	printf '%s\n' "               .OMMMMo"
+	printf '%s\n' "               OMMM0,"
+	printf '%s\n' "     .;loddo:' loolloddol;."
+	printf '%s\n' "   cKMMMMMMMMMMNWMMMMMMMMMM0:"
+	printf '%s\n' " .KMMMMMMMMMMMMMMMMMMMMMMMWd."
+	printf '%s\n' " XMMMMMMMMMMMMMMMMMMMMMMMX."
+	printf '%s\n' ";MMMMMMMMMMMMMMMMMMMMMMMM:"
+	printf '%s\n' ":MMMMMMMMMMMMMMMMMMMMMMMM:"
+	printf '%s\n' ".MMMMMMMMMMMMMMMMMMMMMMMMX."
+	printf '%s\n' "kMMMMMMMMMMMMMMMMMMMMMMMMWd."
+	printf '%s\n' ".XMMMMMMMMMMMMMMMMMMMMMMMMMMk"
+	printf '%s\n' " 'XMMMMMMMMMMMMMMMMMMMMMMMMK."
+	printf '%s\n' "   kMMMMMMMMMMMMMMMMMMMMMMd"
+	printf '%s\n' "    ;KMMMMMMMWXXWMMMMMMMk."
+	printf '%s\n' "      .cooc,.    .,coo:."
+} > "$logo"
+
+awk -F'|' -v e="$on" -v c="$c" -v a="$a" -v b="$b" -v r="$r" '
+BEGIN {
+	# one color per logo line: 91 red, 93 yellow, 92 green, 96 cyan, 94 blue, 95 magenta
+	split("91 91 91 93 93 93 92 92 92 96 96 96 94 94 94 95 95", band, " ")
+	if (e != "") for (i in band) col[i] = e "[" band[i] "m"
+}
+NR == FNR { lg[++n] = $0; next }
+{ lab[++m] = $1; val[m] = $2 }
+END {
+	s = int((n - m) / 2) + 1
+	if (s < 1) s = 1
+	for (i = 1; i <= n; i++) {
+		line = sprintf("%s%-31s%s", col[i], lg[i], r)
+		k = i - s + 1
+		if (k < 1 || k > m) { print line; continue }
+		if (lab[k] == "@")
+			printf "%s  %s%s%s%s\n", line, a, b, val[k], r
+		else
+			printf "%s  %s%-8s%s %s\n", line, c, lab[k] ":", r, val[k]
+	}
+}' "$logo" "$info"
+
+rm -f "$logo" "$info"
