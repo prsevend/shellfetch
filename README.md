@@ -136,3 +136,6 @@ terminals it falls back to 256-color, then to the 16 ANSI colors.
 - Shellfetch is primarily intended for a-Shell.
 - Some system information may not be available because of iOS restrictions.
 - Colors are automatically disabled when output is redirected or `NO_COLOR` is set.
+
+
+  (p.s. i made this project just for fun :) i just wanted a fastfetch for mobile devices (especially iOS and iPadOS for A-Shell))
