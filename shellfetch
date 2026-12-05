@@ -1,19 +1,80 @@
 #!/bin/sh
 
 esc=$(printf '\033')
-if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+
+ashell=
+case "${TERM_PROGRAM:-}" in
+*a-Shell*) ashell=1 ;;
+esac
+
+term_cols=${COLUMNS:-}
+case "$term_cols" in ''|*[!0-9]*) term_cols= ;; esac
+term_rows=${LINES:-}
+case "$term_rows" in ''|*[!0-9]*) term_rows= ;; esac
+
+cols=${SHELLFETCH_WIDTH:-}
+case "$cols" in ''|*[!0-9]*) cols= ;; esac
+if [ -z "$cols" ]; then cols=$term_cols; fi
+if [ -z "$cols" ]; then
+	sz=$(stty size 2>/dev/null)
+	sc=$(printf '%s' "$sz" | sed 's/.* //')
+	case "$sc" in ''|*[!0-9]*) sc= ;; esac
+	cols=$sc
+fi
+if [ -z "$cols" ]; then
+	if [ -n "$ashell" ]; then cols=40; else cols=80; fi
+fi
+
+want=0
+if [ -z "${NO_COLOR:-}" ]; then
+	if [ -n "$ashell" ]; then want=1; fi
+	if [ "$want" -eq 0 ] && [ -t 1 ]; then want=1; fi
+fi
+
+pmode=${SHELLFETCH_COLOR:-}
+case "$pmode" in
+true|truecolor) pmode=true ;;
+256) pmode=256 ;;
+16|basic) pmode=16 ;;
+none|off) pmode=none ;;
+'')
+	if [ "$want" -eq 1 ]; then
+		case "${COLORTERM:-}" in
+		*truecolor*|*24bit*) pmode=true ;;
+		*) case "${TERM:-}" in *256color*) pmode=256 ;; *) pmode=16 ;; esac ;;
+		esac
+	else
+		pmode=none
+	fi
+	;;
+*) pmode=none ;;
+esac
+
+case "$pmode" in
+true) pal="$esc[38;2;255;0;0m $esc[38;2;255;80;0m $esc[38;2;255;159;0m $esc[38;2;255;239;0m $esc[38;2;191;255;0m $esc[38;2;112;255;0m $esc[38;2;32;255;0m $esc[38;2;0;255;48m $esc[38;2;0;255;128m $esc[38;2;0;255;207m $esc[38;2;0;223;255m $esc[38;2;0;143;255m $esc[38;2;0;64;255m $esc[38;2;16;0;255m $esc[38;2;96;0;255m $esc[38;2;175;0;255m $esc[38;2;255;0;255m" ;;
+256) pal="$esc[38;5;9m $esc[38;5;202m $esc[38;5;214m $esc[38;5;11m $esc[38;5;154m $esc[38;5;82m $esc[38;5;10m $esc[38;5;47m $esc[38;5;48m $esc[38;5;50m $esc[38;5;45m $esc[38;5;33m $esc[38;5;27m $esc[38;5;21m $esc[38;5;57m $esc[38;5;129m $esc[38;5;13m" ;;
+16) pal="$esc[91m $esc[91m $esc[91m $esc[93m $esc[93m $esc[93m $esc[92m $esc[92m $esc[92m $esc[96m $esc[96m $esc[96m $esc[94m $esc[94m $esc[94m $esc[95m $esc[95m" ;;
+*) pal="" ;;
+esac
+
+oldifs=$IFS
+IFS=' '
+set -f
+set -- $pal
+set +f
+IFS=$oldifs
+i=1
+while [ "$i" -le 17 ]; do
+	eval "pc$i=\${$i}"
+	i=$((i + 1))
+done
+
+if [ "$pmode" = none ]; then
+	c=; hdr=; r=
+else
 	c="${esc}[96m"
 	hdr="${esc}[1m${esc}[94m"
 	r="${esc}[0m"
-	red="${esc}[91m"
-	yel="${esc}[93m"
-	grn="${esc}[92m"
-	cyn="${esc}[96m"
-	blu="${esc}[94m"
-	mag="${esc}[95m"
-else
-	c=; hdr=; r=
-	red=; yel=; grn=; cyn=; blu=; mag=
 fi
 
 ninfo=0
@@ -72,13 +133,17 @@ sh_name=$(printf '%s\n' "${SHELL:-/bin/sh}" | sed 's|.*/||')
 [ -n "$sh_name" ] || sh_name=sh
 row Shell "$sh_name"
 
-sz=$(stty size 2>/dev/null)
-if [ -n "$sz" ]; then
-	rows=$(printf '%s' "$sz" | sed 's/ .*//')
-	cols=$(printf '%s' "$sz" | sed 's/.* //')
-	case "$rows" in ''|*[!0-9]*) rows= ;; esac
-	case "$cols" in ''|*[!0-9]*) cols= ;; esac
-	if [ -n "$rows" ] && [ -n "$cols" ]; then row Term "${cols}x${rows}"; fi
+if [ -n "$term_cols" ]; then
+	if [ -n "$term_rows" ]; then row Term "${term_cols}x${term_rows}"; else row Term "$term_cols"; fi
+else
+	sz=$(stty size 2>/dev/null)
+	if [ -n "$sz" ]; then
+		rows=$(printf '%s' "$sz" | sed 's/ .*//')
+		cl=$(printf '%s' "$sz" | sed 's/.* //')
+		case "$rows" in ''|*[!0-9]*) rows= ;; esac
+		case "$cl" in ''|*[!0-9]*) cl= ;; esac
+		if [ -n "$rows" ] && [ -n "$cl" ]; then row Term "${cl}x${rows}"; fi
+	fi
 fi
 
 if command -v df >/dev/null 2>&1; then
@@ -103,57 +168,169 @@ fi
 
 row Time "$(date '+%a %d %b, %H:%M' 2>/dev/null)"
 
+mode=auto
+[ -n "${SHELLFETCH_SIDE:-}" ] && mode=side
+[ -n "${SHELLFETCH_STACK:-}" ] && mode=stack
+
+artset=big
+if [ "$mode" = auto ]; then
+	if [ "$cols" -ge 56 ]; then
+		mode=side
+	elif [ "$cols" -ge 38 ]; then
+		mode=side
+		artset=small
+	elif [ "$cols" -ge 29 ]; then
+		mode=stack
+	else
+		mode=stack
+		artset=small
+	fi
+elif [ "$mode" = side ]; then
+	if [ "$cols" -lt 56 ]; then artset=small; fi
+else
+	if [ "$cols" -lt 29 ]; then artset=small; fi
+fi
+[ -n "${SHELLFETCH_BIG:-}" ] && artset=big
+[ -n "${SHELLFETCH_SMALL:-}" ] && artset=small
+
+if [ "$artset" = big ]; then
+	nlogo=17
+	artw=29
+else
+	nlogo=16
+	artw=14
+fi
+
+if [ "$mode" = side ]; then
+	avail=$((cols - artw - 11))
+else
+	avail=$((cols - 11))
+fi
+[ "$avail" -lt 6 ] && avail=6
+
 art=""
 pad=""
 col=""
 
 get_art() {
-	case "$1" in
-	1) art="                    'c."; pad="      " ;;
-	2) art="                 ,xNMM."; pad="      " ;;
-	3) art="               .OMMMMo"; pad="       " ;;
-	4) art="               OMMM0,"; pad="        " ;;
-	5) art="     .;loddo:' loolloddol;."; pad="  " ;;
-	6) art="   cKMMMMMMMMMMNWMMMMMMMMMM0:"; pad="" ;;
-	7) art=" .KMMMMMMMMMMMMMMMMMMMMMMMWd."; pad="" ;;
-	8) art=" XMMMMMMMMMMMMMMMMMMMMMMMX."; pad="  " ;;
-	9) art=";MMMMMMMMMMMMMMMMMMMMMMMM:"; pad="   " ;;
-	10) art=":MMMMMMMMMMMMMMMMMMMMMMMM:"; pad="   " ;;
-	11) art=".MMMMMMMMMMMMMMMMMMMMMMMMX."; pad="  " ;;
-	12) art="kMMMMMMMMMMMMMMMMMMMMMMMMWd."; pad=" " ;;
-	13) art=".XMMMMMMMMMMMMMMMMMMMMMMMMMMk"; pad="" ;;
-	14) art=" 'XMMMMMMMMMMMMMMMMMMMMMMMMK."; pad="" ;;
-	15) art="   kMMMMMMMMMMMMMMMMMMMMMMd"; pad="  " ;;
-	16) art="    ;KMMMMMMMWXXWMMMMMMMk."; pad="   " ;;
-	17) art="      .cooc,.    .,coo:."; pad="     " ;;
-	*) art=""; pad="" ;;
-	esac
-	case "$1" in
-	1|2|3) col=$red ;;
-	4|5|6) col=$yel ;;
-	7|8|9) col=$grn ;;
-	10|11|12) col=$cyn ;;
-	13|14|15) col=$blu ;;
-	*) col=$mag ;;
-	esac
-}
-
-show_info() {
-	eval "lab=\$ILAB$1"
-	eval "val=\$IVAL$1"
-	if [ "$lab" = "@" ]; then
-		printf '%s%s%s' "$hdr" "$val" "$r"
+	if [ "$artset" = big ]; then
+		case "$1" in
+		1) art="                    'c."; pad="      " ;;
+		2) art="                 ,xNMM."; pad="      " ;;
+		3) art="               .OMMMMo"; pad="       " ;;
+		4) art="               OMMM0,"; pad="        " ;;
+		5) art="     .;loddo:' loolloddol;."; pad="  " ;;
+		6) art="   cKMMMMMMMMMMNWMMMMMMMMMM0:"; pad="" ;;
+		7) art=" .KMMMMMMMMMMMMMMMMMMMMMMMWd."; pad="" ;;
+		8) art=" XMMMMMMMMMMMMMMMMMMMMMMMX."; pad="  " ;;
+		9) art=";MMMMMMMMMMMMMMMMMMMMMMMM:"; pad="   " ;;
+		10) art=":MMMMMMMMMMMMMMMMMMMMMMMM:"; pad="   " ;;
+		11) art=".MMMMMMMMMMMMMMMMMMMMMMMMX."; pad="  " ;;
+		12) art="kMMMMMMMMMMMMMMMMMMMMMMMMWd."; pad=" " ;;
+		13) art=".XMMMMMMMMMMMMMMMMMMMMMMMMMMk"; pad="" ;;
+		14) art=" 'XMMMMMMMMMMMMMMMMMMMMMMMMK."; pad="" ;;
+		15) art="   kMMMMMMMMMMMMMMMMMMMMMMd"; pad="  " ;;
+		16) art="    ;KMMMMMMMWXXWMMMMMMMk."; pad="   " ;;
+		17) art="      .cooc,.    .,coo:."; pad="     " ;;
+		*) art=""; pad="" ;;
+		esac
 	else
-		printf '%s%s%s %s' "$c" "$lab" "$r" "$val"
+		case "$1" in
+		1) art="        ,xNMM."; pad="" ;;
+		2) art="      .OMMMMo"; pad=" " ;;
+		3) art="      OMMM0,"; pad="  " ;;
+		4) art="  .;loddo:'"; pad="   " ;;
+		5) art="cKMMMMMMM0:"; pad="  " ;;
+		6) art=".KMMMMMMWd."; pad="  " ;;
+		7) art=" XMMMMMMMX."; pad="  " ;;
+		8) art=";MMMMMMMM:"; pad="    " ;;
+		9) art=":MMMMMMMM:"; pad="    " ;;
+		10) art=".MMMMMMMMX."; pad="   " ;;
+		11) art="kMMMMMMMWd."; pad="   " ;;
+		12) art=".XMMMMMMMMk"; pad="   " ;;
+		13) art=" 'XMMMMMMMK."; pad="  " ;;
+		14) art="   kMMMMMMd"; pad="   " ;;
+		15) art="    ;KMMMk."; pad="   " ;;
+		16) art="      .coo:."; pad="  " ;;
+		*) art=""; pad="" ;;
+		esac
 	fi
+	eval "col=\$pc$1"
 }
 
-nlogo=17
-mode=side
-if [ -n "${SHELLFETCH_STACK:-}" ]; then mode=stack; fi
-if [ -n "${SHELLFETCH_SIDE:-}" ]; then mode=side; fi
+nvis=0
+k=1
+while [ "$k" -le "$ninfo" ]; do
+	eval "lab=\$ILAB$k"
+	eval "val=\$IVAL$k"
+	if [ "$lab" = "@" ]; then typ=1; else typ=0; fi
+	first=1
+	while [ -n "$val" ] || [ "$first" -eq 1 ]; do
+		chunk=$(printf '%.*s' "$avail" "$val")
+		if [ "$chunk" = "$val" ]; then
+			val=
+		else
+			val=$(printf '%s' "$val" | awk -v n="$avail" '{print substr($0, n + 1)}')
+		fi
+		nvis=$((nvis + 1))
+		if [ "$first" -eq 1 ]; then
+			eval "VL$nvis=\$lab"
+			eval "VV$nvis=\$chunk"
+			eval "VT$nvis=$typ"
+		else
+			eval "VL$nvis="
+			eval "VV$nvis=\$chunk"
+			if [ "$typ" -eq 1 ]; then eval "VT$nvis=3"; else eval "VT$nvis=2"; fi
+		fi
+		first=0
+		[ -z "$val" ] && break
+	done
+	k=$((k + 1))
+done
 
-if [ "$mode" = stack ]; then
+show_line() {
+	eval "lab=\$VL$1"
+	eval "val=\$VV$1"
+	eval "typ=\$VT$1"
+	case "$typ" in
+	1) printf '%s%s%s' "$hdr" "$val" "$r" ;;
+	3) printf '%s%s%s' "$hdr" "$val" "$r" ;;
+	2) printf '%s%s%s%s' "$c" "         " "$r" "$val" ;;
+	*) printf '%s%s%s %s' "$c" "$lab" "$r" "$val" ;;
+	esac
+}
+
+indent=
+k=0
+while [ "$k" -lt "$((artw + 2))" ]; do
+	indent="${indent} "
+	k=$((k + 1))
+done
+
+if [ "$mode" = side ]; then
+	start=$(( (nlogo - nvis) / 2 + 1 ))
+	[ "$start" -lt 1 ] && start=1
+	i=0
+	while [ "$i" -lt "$nlogo" ]; do
+		i=$((i + 1))
+		get_art "$i"
+		printf '%s%s%s%s' "$col" "$art" "$pad" "$r"
+		j=$((i - start + 1))
+		if [ "$j" -ge 1 ] && [ "$j" -le "$nvis" ]; then
+			printf '  '
+			show_line "$j"
+		fi
+		printf '\n'
+	done
+	j=$nlogo
+	while [ "$j" -lt "$nvis" ]; do
+		j=$((j + 1))
+		jj=$((j - start + 1))
+		printf '%s' "$indent"
+		show_line "$jj"
+		printf '\n'
+	done
+else
 	i=0
 	while [ "$i" -lt "$nlogo" ]; do
 		i=$((i + 1))
@@ -162,33 +339,10 @@ if [ "$mode" = stack ]; then
 	done
 	printf '\n'
 	j=0
-	while [ "$j" -lt "$ninfo" ]; do
+	while [ "$j" -lt "$nvis" ]; do
 		j=$((j + 1))
 		printf '  '
-		show_info "$j"
-		printf '\n'
-	done
-else
-	start=$(( (nlogo - ninfo) / 2 + 1 ))
-	[ "$start" -lt 1 ] && start=1
-	i=0
-	while [ "$i" -lt "$nlogo" ]; do
-		i=$((i + 1))
-		get_art "$i"
-		printf '%s%s%s%s' "$col" "$art" "$pad" "$r"
-		k=$((i - start + 1))
-		if [ "$k" -ge 1 ] && [ "$k" -le "$ninfo" ]; then
-			printf '  '
-			show_info "$k"
-		fi
-		printf '\n'
-	done
-	j=$nlogo
-	while [ "$j" -lt "$ninfo" ]; do
-		j=$((j + 1))
-		k=$((j - start + 1))
-		printf '                               '
-		show_info "$k"
+		show_line "$j"
 		printf '\n'
 	done
 fi

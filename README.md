@@ -94,11 +94,42 @@ No Python packages, additional dependencies, or configuration files are required
 
 The system information is printed to the right of the Apple logo by default.
 
-If your terminal is too narrow for that, print it underneath the logo instead:
+The layout adapts to the terminal width. a-Shell exports `COLUMNS` and `LINES` to
+every command, so Shellfetch knows exactly how many columns it has and picks a
+layout that fits:
+
+- wide enough: the large Apple logo with the info beside it
+- medium: the compact Apple logo with the info beside it
+- narrow: the Apple logo with the info underneath it
+
+Nothing is ever cut off: values that do not fit are wrapped onto the next line
+inside the info column.
+
+### Options
+
+| Variable | Effect |
+| --- | --- |
+| `SHELLFETCH_SIDE=1` | Always print the info beside the logo |
+| `SHELLFETCH_STACK=1` | Always print the info underneath the logo |
+| `SHELLFETCH_BIG=1` | Use the large Apple logo |
+| `SHELLFETCH_SMALL=1` | Use the compact Apple logo |
+| `SHELLFETCH_WIDTH=N` | Pretend the terminal is `N` columns wide |
+| `SHELLFETCH_COLOR=true\|256\|16\|none` | Force a color depth |
 
 ```sh
 SHELLFETCH_STACK=1 shellfetch
 ```
+
+## Colors
+
+The Apple logo is drawn with a smooth rainbow gradient.
+
+a-Shell sets `TERM_PROGRAM=a-Shell`, `TERM=xterm-256color` and
+`COLORTERM=truecolor` for the commands it runs, and its terminal (SwiftTerm)
+renders 24-bit color, so Shellfetch emits truecolor escape sequences. On other
+terminals it falls back to 256-color, then to the 16 ANSI colors.
+
+`NO_COLOR=1` turns the colors off.
 
 ## Notes
 
