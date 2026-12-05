@@ -1,6 +1,4 @@
 #!/bin/sh
-# shellfetch - fastfetch-style system summary for a-Shell (iOS/iPadOS)
-# Install: curl -fsSL <repo>/install.sh | sh   (or: sh install.sh)
 
 esc=$(printf '\033')
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
@@ -9,7 +7,6 @@ else
 	c=; hdr=; r=; on=
 fi
 
-# one colour per logo line: 91 red, 93 yellow, 92 green, 96 cyan, 94 blue, 95 magenta
 BANDS="91 91 91 93 93 93 92 92 92 96 96 96 94 94 94 95 95"
 
 tmp="${TMPDIR:-/tmp}"
@@ -38,7 +35,7 @@ row() { printf 'R|%s|%s\n' "$1" "$2" >> "$data"; }
 	printf 'L|%s\n' "      .cooc,.    .,coo:."
 } >> "$data"
 
-me=${USER:-$(whoami 2>/dev/null)}
+me="${USER:-$(whoami 2>/dev/null)}"
 hn=$(uname -n 2>/dev/null); hn=${hn%%.*}
 row @ "${me:-shell}@${hn:-ios}"
 
@@ -67,11 +64,15 @@ ut=$(printf '%s' "$up" | sed -e 's/^.* up //' -e 's/,.*//' -e 's/^ *//' -e 's/ *
 ld=$(printf '%s' "$up" | sed -n 's/.*load averages*: *//p' | awk '{print $1" "$2" "$3}')
 [ -n "$ld" ] && row Load "$ld"
 
-sh_name=${SHELL##*/}; [ -n "$sh_name" ] || sh_name=sh
+sh_name=$(printf '%s\n' "${SHELL:-/bin/sh}" | sed 's|.*/||')
+[ -n "$sh_name" ] || sh_name=sh
 row Shell "$sh_name"
 
 sz=$(stty size 2>/dev/null)
-[ -n "$sz" ] && row Term "${sz#* }x${sz% *}"
+if [ -n "$sz" ]; then
+	set -- $sz
+	[ -n "$1" ] && [ -n "$2" ] && row Term "${2}x${1}"
+fi
 
 if command -v df >/dev/null 2>&1; then
 	dk=$(df -h / 2>/dev/null | awk 'NR==2{print $3" / "$2}')
@@ -97,7 +98,7 @@ row Time "$(date '+%a %d %b, %H:%M' 2>/dev/null)"
 
 cols="${COLUMNS:-}"
 sz2=$(stty size 2>/dev/null)
-if [ -n "$sz2" ]; then set -- $sz2; [ $# -ge 2 ] && cols=$2; fi
+if [ -n "$sz2" ]; then set -- $sz2; [ -n "$2" ] && cols=$2; fi
 case "$cols" in ''|*[!0-9]*) cols=80 ;; esac
 
 awk -F'|' -v e="$on" -v c="$c" -v h="$hdr" -v r="$r" -v cols="$cols" -v bands="$BANDS" '
