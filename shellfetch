@@ -2,38 +2,42 @@
 
 esc=$(printf '\033')
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
-	c="${esc}[96m"; hdr="${esc}[1m${esc}[94m"; r="${esc}[0m"; on="$esc"
+	c="${esc}[96m"
+	hdr="${esc}[1m${esc}[94m"
+	r="${esc}[0m"
+	red="${esc}[91m"
+	yel="${esc}[93m"
+	grn="${esc}[92m"
+	cyn="${esc}[96m"
+	blu="${esc}[94m"
+	mag="${esc}[95m"
 else
-	c=; hdr=; r=; on=
+	c=; hdr=; r=
+	red=; yel=; grn=; cyn=; blu=; mag=
 fi
 
-BANDS="91 91 91 93 93 93 92 92 92 96 96 96 94 94 94 95 95"
+ninfo=0
 
-tmp="${TMPDIR:-/tmp}"
-data="$tmp/.shellfetch.$$"
-: > "$data"
-
-row() { printf 'R|%s|%s\n' "$1" "$2" >> "$data"; }
-
-{
-	printf 'L|%s\n' "                    'c."
-	printf 'L|%s\n' "                 ,xNMM."
-	printf 'L|%s\n' "               .OMMMMo"
-	printf 'L|%s\n' "               OMMM0,"
-	printf 'L|%s\n' "     .;loddo:' loolloddol;."
-	printf 'L|%s\n' "   cKMMMMMMMMMMNWMMMMMMMMMM0:"
-	printf 'L|%s\n' " .KMMMMMMMMMMMMMMMMMMMMMMMWd."
-	printf 'L|%s\n' " XMMMMMMMMMMMMMMMMMMMMMMMX."
-	printf 'L|%s\n' ";MMMMMMMMMMMMMMMMMMMMMMMM:"
-	printf 'L|%s\n' ":MMMMMMMMMMMMMMMMMMMMMMMM:"
-	printf 'L|%s\n' ".MMMMMMMMMMMMMMMMMMMMMMMMX."
-	printf 'L|%s\n' "kMMMMMMMMMMMMMMMMMMMMMMMMWd."
-	printf 'L|%s\n' ".XMMMMMMMMMMMMMMMMMMMMMMMMMMk"
-	printf 'L|%s\n' " 'XMMMMMMMMMMMMMMMMMMMMMMMMK."
-	printf 'L|%s\n' "   kMMMMMMMMMMMMMMMMMMMMMMd"
-	printf 'L|%s\n' "    ;KMMMMMMMWXXWMMMMMMMk."
-	printf 'L|%s\n' "      .cooc,.    .,coo:."
-} >> "$data"
+row() {
+	ninfo=$((ninfo + 1))
+	case "$1" in
+	@) lbl="@" ;;
+	OS) lbl="OS:     " ;;
+	Kernel) lbl="Kernel: " ;;
+	CPU) lbl="CPU:    " ;;
+	Uptime) lbl="Uptime: " ;;
+	Load) lbl="Load:   " ;;
+	Shell) lbl="Shell:  " ;;
+	Term) lbl="Term:   " ;;
+	Disk) lbl="Disk:   " ;;
+	IP) lbl="IP:     " ;;
+	Pkgs) lbl="Pkgs:   " ;;
+	Time) lbl="Time:   " ;;
+	*) lbl="$1:" ;;
+	esac
+	eval "ILAB$ninfo=\"\$lbl\""
+	eval "IVAL$ninfo=\"\$2\""
+}
 
 me="${USER:-$(whoami 2>/dev/null)}"
 hn=$(uname -n 2>/dev/null); hn=${hn%%.*}
@@ -70,8 +74,11 @@ row Shell "$sh_name"
 
 sz=$(stty size 2>/dev/null)
 if [ -n "$sz" ]; then
-	set -- $sz
-	[ -n "$1" ] && [ -n "$2" ] && row Term "${2}x${1}"
+	rows=$(printf '%s' "$sz" | sed 's/ .*//')
+	cols=$(printf '%s' "$sz" | sed 's/.* //')
+	case "$rows" in ''|*[!0-9]*) rows= ;; esac
+	case "$cols" in ''|*[!0-9]*) cols= ;; esac
+	if [ -n "$rows" ] && [ -n "$cols" ]; then row Term "${cols}x${rows}"; fi
 fi
 
 if command -v df >/dev/null 2>&1; then
@@ -89,50 +96,99 @@ if command -v pkg >/dev/null 2>&1; then
 	case "$p" in
 		*"No packages"*) n=0 ;;
 		"") n= ;;
-		*) n=$(printf '%s\n' "$p" | wc -l | tr -d ' ') ;;
+		*) n=$(printf '%s\n' "$p" | wc -l | sed 's/[^0-9]//g') ;;
 	esac
 	[ -n "$n" ] && row Pkgs "$n"
 fi
 
 row Time "$(date '+%a %d %b, %H:%M' 2>/dev/null)"
 
-cols="${COLUMNS:-}"
-sz2=$(stty size 2>/dev/null)
-if [ -n "$sz2" ]; then set -- $sz2; [ -n "$2" ] && cols=$2; fi
-case "$cols" in ''|*[!0-9]*) cols=0 ;; esac
+art=""
+pad=""
+col=""
 
-awk -F'|' -v e="$on" -v c="$c" -v h="$hdr" -v r="$r" -v cols="$cols" -v side="${SHELLFETCH_SIDE:-}" -v bands="$BANDS" '
-$1 == "L" { n++; art[n] = substr($0, 3); next }
-$1 == "R" { m++; lab[m] = $2; val[m] = $3; next }
-END {
-	split(bands, band, " ")
-	for (i in band) col[i] = (e != "") ? e "[" band[i] "m" : ""
-	if (side != "" && cols + 0 >= 64 && n > 0) {
-		start = int((n - m) / 2) + 1
-		if (start < 1) start = 1
-		for (i = 1; i <= n; i++) {
-			k = i - start + 1
-			if (k >= 1 && k <= m) {
-				if (lab[k] == "@")
-					printf "%s%s%s  %s%s%s\n", col[i], pad(art[i], 31), r, h, val[k], r
-				else
-					printf "%s%s%s  %s%s%s %s\n", col[i], pad(art[i], 31), r, c, pad(lab[k] ":", 8), r, val[k]
-			} else {
-				printf "%s%s%s\n", col[i], art[i], r
-			}
-		}
-	} else {
-		for (i = 1; i <= n; i++) printf "%s%s%s\n", col[i], art[i], r
-		printf "\n"
-		for (j = 1; j <= m; j++) {
-			if (lab[j] == "@") printf "  %s%s%s\n", h, val[j], r
-			else printf "  %s%s%s %s\n", c, pad(lab[j] ":", 8), r, val[j]
-		}
-	}
+get_art() {
+	case "$1" in
+	1) art="                    'c."; pad="      " ;;
+	2) art="                 ,xNMM."; pad="      " ;;
+	3) art="               .OMMMMo"; pad="       " ;;
+	4) art="               OMMM0,"; pad="        " ;;
+	5) art="     .;loddo:' loolloddol;."; pad="  " ;;
+	6) art="   cKMMMMMMMMMMNWMMMMMMMMMM0:"; pad="" ;;
+	7) art=" .KMMMMMMMMMMMMMMMMMMMMMMMWd."; pad="" ;;
+	8) art=" XMMMMMMMMMMMMMMMMMMMMMMMX."; pad="  " ;;
+	9) art=";MMMMMMMMMMMMMMMMMMMMMMMM:"; pad="   " ;;
+	10) art=":MMMMMMMMMMMMMMMMMMMMMMMM:"; pad="   " ;;
+	11) art=".MMMMMMMMMMMMMMMMMMMMMMMMX."; pad="  " ;;
+	12) art="kMMMMMMMMMMMMMMMMMMMMMMMMWd."; pad=" " ;;
+	13) art=".XMMMMMMMMMMMMMMMMMMMMMMMMMMk"; pad="" ;;
+	14) art=" 'XMMMMMMMMMMMMMMMMMMMMMMMMK."; pad="" ;;
+	15) art="   kMMMMMMMMMMMMMMMMMMMMMMd"; pad="  " ;;
+	16) art="    ;KMMMMMMMWXXWMMMMMMMk."; pad="   " ;;
+	17) art="      .cooc,.    .,coo:."; pad="     " ;;
+	*) art=""; pad="" ;;
+	esac
+	case "$1" in
+	1|2|3) col=$red ;;
+	4|5|6) col=$yel ;;
+	7|8|9) col=$grn ;;
+	10|11|12) col=$cyn ;;
+	13|14|15) col=$blu ;;
+	*) col=$mag ;;
+	esac
 }
-function pad(s, w) {
-	while (length(s) < w) s = s " "
-	return s
-}' "$data" || sed -e 's/^L|//' -e 's/^R|//' -e 's/|/  /' "$data"
 
-rm -f "$data"
+show_info() {
+	eval "lab=\$ILAB$1"
+	eval "val=\$IVAL$1"
+	if [ "$lab" = "@" ]; then
+		printf '%s%s%s' "$hdr" "$val" "$r"
+	else
+		printf '%s%s%s %s' "$c" "$lab" "$r" "$val"
+	fi
+}
+
+nlogo=17
+mode=side
+if [ -n "${SHELLFETCH_STACK:-}" ]; then mode=stack; fi
+if [ -n "${SHELLFETCH_SIDE:-}" ]; then mode=side; fi
+
+if [ "$mode" = stack ]; then
+	i=0
+	while [ "$i" -lt "$nlogo" ]; do
+		i=$((i + 1))
+		get_art "$i"
+		printf '%s%s%s%s\n' "$col" "$art" "$pad" "$r"
+	done
+	printf '\n'
+	j=0
+	while [ "$j" -lt "$ninfo" ]; do
+		j=$((j + 1))
+		printf '  '
+		show_info "$j"
+		printf '\n'
+	done
+else
+	start=$(( (nlogo - ninfo) / 2 + 1 ))
+	[ "$start" -lt 1 ] && start=1
+	i=0
+	while [ "$i" -lt "$nlogo" ]; do
+		i=$((i + 1))
+		get_art "$i"
+		printf '%s%s%s%s' "$col" "$art" "$pad" "$r"
+		k=$((i - start + 1))
+		if [ "$k" -ge 1 ] && [ "$k" -le "$ninfo" ]; then
+			printf '  '
+			show_info "$k"
+		fi
+		printf '\n'
+	done
+	j=$nlogo
+	while [ "$j" -lt "$ninfo" ]; do
+		j=$((j + 1))
+		k=$((j - start + 1))
+		printf '                               '
+		show_info "$k"
+		printf '\n'
+	done
+fi
