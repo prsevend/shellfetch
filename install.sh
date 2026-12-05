@@ -26,7 +26,13 @@ if [ -f "$REPO_NAME" ]; then
 else
 	command -v curl >/dev/null 2>&1 || die "curl not found"
 	say "downloading $BASE/$REPO_NAME"
-	if ! curl -fsSL "$BASE/$REPO_NAME" -o "$FILE.tmp"; then
+	OK=
+	if curl -fsSL "$BASE/$REPO_NAME?cb=$(date +%s)" -o "$FILE.tmp" 2>/dev/null; then
+		OK=1
+	elif curl -fsSL "$BASE/$REPO_NAME" -o "$FILE.tmp" 2>/dev/null; then
+		OK=1
+	fi
+	if [ -z "$OK" ]; then
 		rm -f "$FILE.tmp"
 		die "download failed - check the repo URL and branch"
 	fi

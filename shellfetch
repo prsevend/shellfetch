@@ -99,24 +99,24 @@ row Time "$(date '+%a %d %b, %H:%M' 2>/dev/null)"
 cols="${COLUMNS:-}"
 sz2=$(stty size 2>/dev/null)
 if [ -n "$sz2" ]; then set -- $sz2; [ -n "$2" ] && cols=$2; fi
-case "$cols" in ''|*[!0-9]*) cols=80 ;; esac
+case "$cols" in ''|*[!0-9]*) cols=0 ;; esac
 
-awk -F'|' -v e="$on" -v c="$c" -v h="$hdr" -v r="$r" -v cols="$cols" -v bands="$BANDS" '
+awk -F'|' -v e="$on" -v c="$c" -v h="$hdr" -v r="$r" -v cols="$cols" -v side="${SHELLFETCH_SIDE:-}" -v bands="$BANDS" '
 $1 == "L" { n++; art[n] = substr($0, 3); next }
 $1 == "R" { m++; lab[m] = $2; val[m] = $3; next }
 END {
 	split(bands, band, " ")
 	for (i in band) col[i] = (e != "") ? e "[" band[i] "m" : ""
-	if (cols + 0 >= 64 && n > 0) {
+	if (side != "" && cols + 0 >= 64 && n > 0) {
 		start = int((n - m) / 2) + 1
 		if (start < 1) start = 1
 		for (i = 1; i <= n; i++) {
 			k = i - start + 1
 			if (k >= 1 && k <= m) {
 				if (lab[k] == "@")
-					printf "%s%-31s%s  %s%s%s\n", col[i], art[i], r, h, val[k], r
+					printf "%s%s%s  %s%s%s\n", col[i], pad(art[i], 31), r, h, val[k], r
 				else
-					printf "%s%-31s%s  %s%-8s%s %s\n", col[i], art[i], r, c, lab[k] ":", r, val[k]
+					printf "%s%s%s  %s%s%s %s\n", col[i], pad(art[i], 31), r, c, pad(lab[k] ":", 8), r, val[k]
 			} else {
 				printf "%s%s%s\n", col[i], art[i], r
 			}
@@ -126,9 +126,13 @@ END {
 		printf "\n"
 		for (j = 1; j <= m; j++) {
 			if (lab[j] == "@") printf "  %s%s%s\n", h, val[j], r
-			else printf "  %s%-8s%s %s\n", c, lab[j] ":", r, val[j]
+			else printf "  %s%s%s %s\n", c, pad(lab[j] ":", 8), r, val[j]
 		}
 	}
+}
+function pad(s, w) {
+	while (length(s) < w) s = s " "
+	return s
 }' "$data" || sed -e 's/^L|//' -e 's/^R|//' -e 's/|/  /' "$data"
 
 rm -f "$data"
