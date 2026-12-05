@@ -1,4 +1,6 @@
 #!/bin/sh
+# shellfetch - fastfetch-style system summary for a-Shell (iOS/iPadOS)
+# Install: curl -fsSL <repo>/install.sh | sh   (or: sh install.sh)
 
 esc=$(printf '\033')
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
@@ -7,14 +9,34 @@ else
 	c=; hdr=; r=; on=
 fi
 
+# one colour per logo line: 91 red, 93 yellow, 92 green, 96 cyan, 94 blue, 95 magenta
 BANDS="91 91 91 93 93 93 92 92 92 96 96 96 94 94 94 95 95"
 
 tmp="${TMPDIR:-/tmp}"
-logo="$tmp/.shellfetch.logo.$$"
-info="$tmp/.shellfetch.info.$$"
-: > "$info"
+data="$tmp/.shellfetch.$$"
+: > "$data"
 
-row() { printf '%s|%s\n' "$1" "$2" >> "$info"; }
+row() { printf 'R|%s|%s\n' "$1" "$2" >> "$data"; }
+
+{
+	printf 'L|%s\n' "                    'c."
+	printf 'L|%s\n' "                 ,xNMM."
+	printf 'L|%s\n' "               .OMMMMo"
+	printf 'L|%s\n' "               OMMM0,"
+	printf 'L|%s\n' "     .;loddo:' loolloddol;."
+	printf 'L|%s\n' "   cKMMMMMMMMMMNWMMMMMMMMMM0:"
+	printf 'L|%s\n' " .KMMMMMMMMMMMMMMMMMMMMMMMWd."
+	printf 'L|%s\n' " XMMMMMMMMMMMMMMMMMMMMMMMX."
+	printf 'L|%s\n' ";MMMMMMMMMMMMMMMMMMMMMMMM:"
+	printf 'L|%s\n' ":MMMMMMMMMMMMMMMMMMMMMMMM:"
+	printf 'L|%s\n' ".MMMMMMMMMMMMMMMMMMMMMMMMX."
+	printf 'L|%s\n' "kMMMMMMMMMMMMMMMMMMMMMMMMWd."
+	printf 'L|%s\n' ".XMMMMMMMMMMMMMMMMMMMMMMMMMMk"
+	printf 'L|%s\n' " 'XMMMMMMMMMMMMMMMMMMMMMMMMK."
+	printf 'L|%s\n' "   kMMMMMMMMMMMMMMMMMMMMMMd"
+	printf 'L|%s\n' "    ;KMMMMMMMWXXWMMMMMMMk."
+	printf 'L|%s\n' "      .cooc,.    .,coo:."
+} >> "$data"
 
 me=${USER:-$(whoami 2>/dev/null)}
 hn=$(uname -n 2>/dev/null); hn=${hn%%.*}
@@ -73,77 +95,39 @@ fi
 
 row Time "$(date '+%a %d %b, %H:%M' 2>/dev/null)"
 
-{
-	printf '%s\n' "                    'c."
-	printf '%s\n' "                 ,xNMM."
-	printf '%s\n' "               .OMMMMo"
-	printf '%s\n' "               OMMM0,"
-	printf '%s\n' "     .;loddo:' loolloddol;."
-	printf '%s\n' "   cKMMMMMMMMMMNWMMMMMMMMMM0:"
-	printf '%s\n' " .KMMMMMMMMMMMMMMMMMMMMMMMWd."
-	printf '%s\n' " XMMMMMMMMMMMMMMMMMMMMMMMX."
-	printf '%s\n' ";MMMMMMMMMMMMMMMMMMMMMMMM:"
-	printf '%s\n' ":MMMMMMMMMMMMMMMMMMMMMMMM:"
-	printf '%s\n' ".MMMMMMMMMMMMMMMMMMMMMMMMX."
-	printf '%s\n' "kMMMMMMMMMMMMMMMMMMMMMMMMWd."
-	printf '%s\n' ".XMMMMMMMMMMMMMMMMMMMMMMMMMMk"
-	printf '%s\n' " 'XMMMMMMMMMMMMMMMMMMMMMMMMK."
-	printf '%s\n' "   kMMMMMMMMMMMMMMMMMMMMMMd"
-	printf '%s\n' "    ;KMMMMMMMWXXWMMMMMMMk."
-	printf '%s\n' "      .cooc,.    .,coo:."
-} > "$logo"
-
-m=$(( $(wc -l < "$info") ))
-n=$(( $(wc -l < "$logo") ))
-
 cols="${COLUMNS:-}"
 sz2=$(stty size 2>/dev/null)
 if [ -n "$sz2" ]; then set -- $sz2; [ $# -ge 2 ] && cols=$2; fi
 case "$cols" in ''|*[!0-9]*) cols=80 ;; esac
 
-set_col() {
-	col=; band=; j=0
-	for b in $BANDS; do
-		j=$((j + 1))
-		if [ "$j" -eq "$1" ]; then band=$b; break; fi
-	done
-	[ -n "$on" ] && [ -n "$band" ] && col="$on[${band}m"
-}
+awk -F'|' -v e="$on" -v c="$c" -v h="$hdr" -v r="$r" -v cols="$cols" -v bands="$BANDS" '
+$1 == "L" { n++; art[n] = substr($0, 3); next }
+$1 == "R" { m++; lab[m] = $2; val[m] = $3; next }
+END {
+	split(bands, band, " ")
+	for (i in band) col[i] = (e != "") ? e "[" band[i] "m" : ""
+	if (cols + 0 >= 64 && n > 0) {
+		start = int((n - m) / 2) + 1
+		if (start < 1) start = 1
+		for (i = 1; i <= n; i++) {
+			k = i - start + 1
+			if (k >= 1 && k <= m) {
+				if (lab[k] == "@")
+					printf "%s%-31s%s  %s%s%s\n", col[i], art[i], r, h, val[k], r
+				else
+					printf "%s%-31s%s  %s%-8s%s %s\n", col[i], art[i], r, c, lab[k] ":", r, val[k]
+			} else {
+				printf "%s%s%s\n", col[i], art[i], r
+			}
+		}
+	} else {
+		for (i = 1; i <= n; i++) printf "%s%s%s\n", col[i], art[i], r
+		printf "\n"
+		for (j = 1; j <= m; j++) {
+			if (lab[j] == "@") printf "  %s%s%s\n", h, val[j], r
+			else printf "  %s%-8s%s %s\n", c, lab[j] ":", r, val[j]
+		}
+	}
+}' "$data" || sed -e 's/^L|//' -e 's/^R|//' -e 's/|/  /' "$data"
 
-if [ "$cols" -ge 64 ] && [ "$n" -gt 0 ]; then
-	start=$(( (n - m) / 2 + 1 ))
-	[ "$start" -lt 1 ] && start=1
-	i=0
-	while IFS= read -r art; do
-		i=$((i + 1)); set_col "$i"
-		k=$((i - start + 1))
-		if [ "$k" -ge 1 ] && [ "$k" -le "$m" ]; then
-			ln=$(sed -n "${k}p" "$info")
-			lab=${ln%%|*}; val=${ln#*|}
-			if [ "$lab" = "@" ]; then
-				printf '%s%-31s%s  %s%s%s\n' "$col" "$art" "$r" "$hdr" "$val" "$r"
-			else
-				printf '%s%-31s%s  %s%-8s%s %s\n' "$col" "$art" "$r" "$c" "$lab:" "$r" "$val"
-			fi
-		else
-			printf '%s%s%s\n' "$col" "$art" "$r"
-		fi
-	done < "$logo"
-else
-	i=0
-	while IFS= read -r art; do
-		i=$((i + 1)); set_col "$i"
-		printf '%s%s%s\n' "$col" "$art" "$r"
-	done < "$logo"
-	printf '\n'
-	while IFS= read -r ln; do
-		lab=${ln%%|*}; val=${ln#*|}
-		if [ "$lab" = "@" ]; then
-			printf '  %s%s%s\n' "$hdr" "$val" "$r"
-		else
-			printf '  %s%-8s%s %s\n' "$c" "$lab:" "$r" "$val"
-		fi
-	done < "$info"
-fi
-
-rm -f "$logo" "$info"
+rm -f "$data"
