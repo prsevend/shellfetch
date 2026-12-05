@@ -90,9 +90,18 @@ This removes the Shellfetch executable. It does not remove a-Shell or any of you
 
 No Python packages, additional dependencies, or configuration files are required. Python 3 is used opportunistically to retrieve the CPU core count, but Shellfetch still works if it isn't available.
 
+## Layout
+
+The system information is printed to the right of the Apple logo by default.
+
+If your terminal is too narrow for that, print it underneath the logo instead:
+
+```sh
+SHELLFETCH_STACK=1 shellfetch
+```
+
 ## Notes
 
 - Shellfetch is primarily intended for a-Shell.
 - Some system information may not be available because of iOS restrictions.
 - Colors are automatically disabled when output is redirected or `NO_COLOR` is set.
-- There is zero customization options for shellfetch
